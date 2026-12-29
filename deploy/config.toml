@@ -6,6 +6,7 @@ timeout_seconds = 5
 # $version is replaced with the pod template hash
 total = 'http_requests_total{app="shop", rollouts_pod_template_hash="$version"}'
 bad = 'http_requests_total{app="shop", rollouts_pod_template_hash="$version", code=~"5.."}'
+# scrape interval, or a multiple of it
 step_seconds = 15
 # max probability of a wrong verdict
 alpha = 0.01
