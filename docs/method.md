@@ -30,7 +30,9 @@ Take a guess `r`. A step with `Xc` canary failures and `Xb` baseline failures mu
 e(r) = a^Xc * b^Xb * exp(-tolerance * Nc * (a - 1))      a = q(r) / q(line)      b = (1 - q(r)) / (1 - q(line))
 ```
 
-Without the tolerance this is the likelihood ratio of two binomial splits of the same failures.
+Without the tolerance this is the likelihood ratio of two binomial splits of the same failures. Every expectation below
+is taken given all that happened before the step and given `Nc` and `Nb`, and the failures of a step are assumed to be
+independent of each other.
 
 **Claim.** `E[e(r)] <= 1` in two cases: when `r > line` and `pc <= line * pb + tolerance`, and when `r < line` and
 `pc >= line * pb + tolerance`.
@@ -42,8 +44,8 @@ because `1 + x <= exp(x)` holds for each request. For Poisson counts it is an eq
 log E[e(r)] <= Nc pc (a - 1) + Nb pb (b - 1) - tolerance Nc (a - 1)
 ```
 
-From the definitions, `Nb (1 - b) = line * Nc (a - 1)`: both sides are `(Nc + Nb) s (1 - s) (r - line) / (1 + s (r - 1))`.
-Substituting,
+From the definitions, `Nb (1 - b) = line * Nc (a - 1)`, because both sides are equal to
+`(Nc + Nb) s (1 - s) (r - line) / (1 + s (r - 1))`. Substituting,
 
 ```
 log E[e(r)] <= Nc (a - 1) (pc - line * pb - tolerance)
@@ -94,3 +96,47 @@ contributes `a^(g / burst)`, at most `1 + (g / burst) (a - 1)`. With `m` failure
 
 The groups may have any sizes up to `burst`, and different ones in each version. The price is time: with `burst = 5`
 a verdict needs five times the failures.
+
+## Assumptions
+
+The proofs need more than real traffic always gives. This is what happens when it does not.
+
+Retries with a pause between them spread one incident over several scrapes, and the proof for `burst` wants a group
+inside one step. With incidents of five failures over three scrapes, 10.56% of healthy releases were rolled back with
+`burst = 1` and 0.08% with `burst = 5`. The setting helps there too, but this is a measurement and not a proof.
+
+The two versions are compared over the same seconds only if their pods are scraped at the same moment, and they are not.
+When a shared outage starts, the version that is scraped first shows it first. With an outage of 20 seconds, 35.9% of
+healthy releases were rolled back when one step could add any amount of evidence, and 0.0% with the cut. The cut
+also means that no verdict comes before the third step with requests for both versions.
+
+A long shared outage is worse. Both versions fail for the same reason, the difference between them is a small part of
+the whole, and for the arithmetic that is evidence for a promotion: with both versions failing 30% of requests for five
+minutes, 36.1% of releases twice as bad were promoted. The bound does not cover this, because during the outage the
+canary really was less than 1.5 times as bad as the baseline.
+
+The share of the requests is measured in the same step as the failures. If failing changes the share, for example
+because a load balancer prefers the version that answers fastest, the two are no longer independent. The effect
+has not been measured.
+
+Last, the two groups of pods may differ in more than the version: in their users, in how warm their caches are, in the
+nodes they run on. The test will find such a difference, and it cannot tell where it comes from.
+
+## Verification
+
+[test_sequential.py](../tests/test_sequential.py) computes `E[e(r)]` by enumeration, for Poisson counts and for
+independent requests, on the line and on the side where the hypothesis is true. It also counts wrong verdicts at an
+`alpha` of 20%, where a mistake in the argument would be easy to see.
+
+[simulate.py](../bench/simulate.py) runs whole rollouts, and [designs.py](../bench/designs.py) does the same with
+designs that were rejected. Both print what is quoted here and in the README. With the canary exactly on a line, where
+wrong verdicts are most likely, 0.12% of 5,000 rollouts were rolled back and 0.58% promoted by mistake, against a bound
+of 1%.
+
+| 2000 runs | rejected design | canary-verdict |
+| --- | ---: | ---: |
+| rolled back though acceptable: minimum of two tests | 17.6% | 0.0% |
+| promoted at 0.1% after: average of two tests | 55 min | 8.25 min |
+| rolled back in a shared outage: no cut per step | 35.9% | 0.0% |
+| 5x worse after 10 minutes, stopped after: no reserve | 3.25 min | 1.5 min |
+| 5x worse after 2 hours, stopped after: no reserve | 26.8 min | 2 min |
