@@ -141,18 +141,16 @@ def main() -> None:
         times = iter(run(Rollout(0.005, 0.005), *((judge, poll) for judge in STOP.values() for poll in POLLS.values())))
         table(["looked at every", *POLLS], *([name, *(f"{next(times).share():.2%}" for _ in POLLS)] for name in STOP))
 
-        print("Worse release, looked at every minute. Minutes until stopped (median / 90th percentile), and missed:\n")
-        rows = [["", "2x worse", "missed", "5x worse", "missed"]]
-        mistakes = []
         for base in (0.005, 0.002):
+            print(f"Worse release where {base:.1%} fail normally, looked at every minute. Minutes until it is stopped")
+            print("(median / 90th percentile), and how often it is missed:\n")
             looks = [(judge, 4) for judge in (*STOP.values(), PASS)]
             double, five = run(Rollout(base, 2 * base), *looks), run(Rollout(base, 5 * base), *looks)
+            rows = [["", "2x worse", "missed", "5x worse", "missed"]]
             for name, *stops in zip(STOP, double, five, strict=False):
-                cells = [cell for stop in stops for cell in (stop.summary(), f"{1 - stop.share():.1%}")]
-                rows.append([f"{name}; {base:.1%} fail normally", *cells])
-            mistakes.append(f"at {base:.1%}: 2x worse {double[-1].share():.2%}, 5x worse {five[-1].share():.2%}")
-        table(*rows)
-        print(f"Of these, promoted by canary-verdict {'; '.join(mistakes)}.\n")
+                rows.append([name, *(cell for stop in stops for cell in (stop.summary(), f"{1 - stop.share():.1%}"))])
+            table(*rows)
+            print(f"Promoted by canary-verdict: 2x worse {double[-1].share():.2%}, 5x worse {five[-1].share():.2%}.\n")
 
         print("Healthy release under other conditions, looked at every 15 seconds. Rolled back within 30 minutes:\n")
         conditions = {
