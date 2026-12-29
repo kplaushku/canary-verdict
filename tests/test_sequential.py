@@ -84,9 +84,10 @@ def test_verdicts(canary_rate, baseline_rate, expected):
     assert readings(steps, Policy())[-1].verdict == expected
 
 
-def test_one_step_cannot_decide_however_bad_it_looks():
+@pytest.mark.parametrize("alpha", [0.01, 0.034])
+def test_a_verdict_takes_three_steps_however_bad_they_look(alpha):
     awful = Step(canary_total=1000, canary_bad=1000, baseline_total=1000, baseline_bad=0)
-    verdicts = [reading.verdict for reading in readings([awful] * 4, Policy())]
+    verdicts = [reading.verdict for reading in readings([awful] * 4, Policy(alpha))]
     assert verdicts == [WAIT, WAIT, ROLLBACK, ROLLBACK]
 
 

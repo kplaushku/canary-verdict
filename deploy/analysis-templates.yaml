@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-verdict
+spec:
+  args: [{ name: metric }, { name: canary }, { name: baseline }, { name: since }]
+  metrics:
+    - name: verdict
+      interval: 15s
+      # 120 x 15s = 30 min, then the rollout pauses
+      count: 120
+      # "wait" counts as inconclusive
+      inconclusiveLimit: 120
+      successCondition: result == "promote"
+      failureCondition: result == "rollback"
+      consecutiveSuccessLimit: 1
+      # tolerate 5 min without Prometheus
+      consecutiveErrorLimit: 30
+      provider:
+        web:
+          url: "http://canary-verdict.canary-verdict.svc/verdict?metric={{args.metric}}&canary={{args.canary}}&baseline={{args.baseline}}&since={{args.since}}"
+          jsonPath: "{$.verdict}"
+          timeoutSeconds: 20
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-verdict-guard
+spec:
+  args: [{ name: metric }, { name: canary }, { name: baseline }, { name: since }]
+  metrics:
+    - name: verdict
+      interval: 15s
+      successCondition: result != "rollback"
+      failureCondition: result == "rollback"
+      consecutiveErrorLimit: 30
+      provider:
+        web:
+          url: "http://canary-verdict.canary-verdict.svc/verdict?metric={{args.metric}}&canary={{args.canary}}&baseline={{args.baseline}}&since={{args.since}}"
+          jsonPath: "{$.verdict}"
+          timeoutSeconds: 20

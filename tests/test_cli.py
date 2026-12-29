@@ -1,6 +1,7 @@
 import signal
 import subprocess
 import sys
+from pathlib import Path
 from urllib.request import urlopen
 
 import pytest
@@ -29,6 +30,18 @@ def test_replay_shows_every_step_and_the_verdict(recorded, capsys):
     assert lines[-1] == "rollback, decided at t3"
     assert main(["replay", bad, "--burst", "20"]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == "wait: neither reached 100"
+
+
+@pytest.mark.parametrize(
+    ("release", "last_line"),
+    [
+        ("good", "promote, decided at 2026-12-29T08:34:05Z"),
+        ("bad", "rollback, decided at 2026-12-29T08:37:40Z"),
+    ],
+)
+def test_the_recorded_rollouts_end_as_they_did_on_the_cluster(capsys, release, last_line):
+    assert main(["replay", str(Path(__file__).parent.parent / f"examples/{release}-release.csv")]) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == last_line
 
 
 @pytest.mark.parametrize(

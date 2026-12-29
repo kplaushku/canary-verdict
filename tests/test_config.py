@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from canary_verdict.config import ConfigError, load
@@ -19,6 +21,11 @@ def test_fills_in_the_defaults(tmp_path):
     config = load(path)
     assert (config.prometheus.url, config.prometheus.timeout) == ("http://prometheus:9090", 5)
     assert (config.metrics["errors"].step_seconds, config.metrics["errors"].policy) == (15, Policy())
+
+
+@pytest.mark.parametrize("file", ["deploy/config.toml", "e2e/config.toml"])
+def test_the_files_in_this_repository_are_valid(file):
+    assert "errors" in load(Path(__file__).parent.parent / file).metrics
 
 
 @pytest.mark.parametrize(

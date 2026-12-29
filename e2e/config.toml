@@ -1,0 +1,7 @@
+[prometheus]
+url = "http://prometheus:9090"
+
+[metrics.errors]
+total = 'http_requests_total{rollouts_pod_template_hash="$version"}'
+bad = 'http_requests_total{rollouts_pod_template_hash="$version", code="500"}'
+step_seconds = 5

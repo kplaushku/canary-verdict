@@ -28,10 +28,29 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pytest
+      - run: uv run bench/simulate.py --runs 50
+      - run: uv run bench/designs.py --runs 20
+
+  cluster:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --tag canary-verdict:e2e .
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: kind
+      - run: kind load docker-image canary-verdict:e2e
+      - run: e2e/run.sh
+      - if: failure()
+        run: |
+          kubectl --namespace canary-verdict get rollouts,analysisruns,pods --output wide
+          kubectl --namespace canary-verdict logs deployment/canary-verdict --tail 50
+          kubectl --namespace argo-rollouts logs deployment/argo-rollouts --tail 50
 
   ci:
     if: always()
-    needs: [test]
+    needs: [test, cluster]
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     steps:
