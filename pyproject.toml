@@ -23,7 +23,7 @@ build-backend = "uv_build"
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 
 [tool.ruff.lint]
 select = ["B", "C4", "E", "F", "I", "RET", "RUF", "SIM", "UP"]
