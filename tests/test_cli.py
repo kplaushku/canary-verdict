@@ -52,6 +52,7 @@ def test_the_recorded_rollouts_end_as_they_did_on_the_cluster(capsys, release, l
         ([HEADER, "t1,1,0,1,0", "t2,1,x,1,0"], "line 3: expected a time and four counts"),
         ([HEADER, "t1,-1,0,1,0"], "line 2: a count cannot be negative"),
         ([HEADER, "t1,1,2,1,0"], "line 2: more bad requests than requests"),
+        ([HEADER, "t1,1,0,1,2"], "line 2: more bad requests than requests"),
     ],
 )
 def test_replay_says_which_line_is_wrong(recorded, capsys, lines, message):
