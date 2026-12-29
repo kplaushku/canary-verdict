@@ -1,0 +1,22 @@
+[prometheus]
+url = "http://prometheus.monitoring:9090"
+timeout_seconds = 5
+
+[metrics.errors]
+# $version is replaced with the pod template hash
+total = 'http_requests_total{app="shop", rollouts_pod_template_hash="$version"}'
+bad = 'http_requests_total{app="shop", rollouts_pod_template_hash="$version", code=~"5.."}'
+step_seconds = 15
+# max probability of a wrong verdict
+alpha = 0.01
+# acceptable absolute increase of the failure rate
+tolerance = 0.001
+# relative increase that blocks a promotion
+margin = 0.5
+# max failures per incident, for example retries
+burst = 1
+
+[metrics.slow]
+# latency: count the requests that were fast enough
+total = 'http_request_duration_seconds_count{app="shop", rollouts_pod_template_hash="$version"}'
+good = 'http_request_duration_seconds_bucket{app="shop", rollouts_pod_template_hash="$version", le="0.5"}'
