@@ -20,10 +20,10 @@ class Step(NamedTuple):
 
 @dataclass(frozen=True)
 class Policy:
-    alpha: float = 0.01
-    tolerance: float = 0.001
-    margin: float = 0.5
-    burst: float = 1.0
+    alpha: float = 0.01  # max probability of a wrong verdict
+    tolerance: float = 0.001  # acceptable absolute increase
+    margin: float = 0.5  # relative increase that blocks a promotion
+    burst: float = 1.0  # max failures per incident
 
     def __post_init__(self) -> None:
         if not 0 < self.alpha < 1:
