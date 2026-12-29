@@ -16,7 +16,7 @@ canary-verdict = "canary_verdict.cli:main"
 dev = ["pytest>=9", "ruff>=0.14"]
 
 [build-system]
-requires = ["uv_build>=0.12,<0.13"]
+requires = ["uv_build>=0.12,<0.15"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
