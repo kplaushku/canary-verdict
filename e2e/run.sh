@@ -45,30 +45,37 @@ settle() {
   exit 1
 }
 
-expect() {
-  local runs="rollouts-pod-template-hash=$(status currentPodHash),rollout-type=$1"
-  local ended question
-  ended=$(k get analysisrun --selector "$runs" --output jsonpath='{.items[0].status.phase}')
-  question=$(k get analysisrun --selector "$runs" --output jsonpath='{range .items[0].spec.args[*]}{.name}={.value}&{end}')
+analyses() {
+  k get analysisrun --selector "rollouts-pod-template-hash=$(status currentPodHash)" --output \
+    jsonpath='{range .items[*]}{.metadata.labels.rollout-type}={.status.phase} {end}'
+}
+
+ask() {
+  local question
+  question=$(k get analysisrun --selector "rollouts-pod-template-hash=$(status currentPodHash)" --output \
+    jsonpath='{range .items[0].spec.args[*]}{.name}={.value}&{end}')
   k exec deploy/canary-verdict -- wget -qO- "http://127.0.0.1:8080/verdict?${question%&}"
-  [[ $ended == "$2" ]] || { echo "the $1 analysis ended as $ended and not as $2" >&2; exit 1; }
 }
 
 good() {
+  local answer ended
   release v2 0.02
   settle Healthy 420
-  expect Step Successful
-  expect Background Successful
-  [[ $(status stableRS) == "$(status currentPodHash)" ]] || { echo "v2 is not the stable version" >&2; exit 1; }
+  answer=$(ask) ended=$(analyses)
+  echo "$answer"
+  [[ $answer == *'"verdict": "promote"'* && $ended == *Step=Successful* && $ended == *Background=Successful* &&
+    $(status stableRS) == "$(status currentPodHash)" ]] || { echo "v2 was not promoted: $ended" >&2; exit 1; }
   echo "v2 was promoted"
 }
 
 bad() {
+  local answer ended
   release v3 0.10
   settle Degraded 180
-  expect Step Failed
-  [[ $(status abort) == true && $(status stableRS) != "$(status currentPodHash)" ]] ||
-    { echo "v3 was not aborted" >&2; exit 1; }
+  answer=$(ask) ended=$(analyses)
+  echo "$answer"
+  [[ $answer == *'"verdict": "rollback"'* && $ended == *Failed* && $(status abort) == true &&
+    $(status stableRS) != "$(status currentPodHash)" ]] || { echo "v3 was not aborted: $ended" >&2; exit 1; }
   echo "v3 was aborted: $(status message)"
 }
 
