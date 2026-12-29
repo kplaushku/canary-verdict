@@ -11,7 +11,7 @@ from math import pi, sin, sqrt
 
 from canary_verdict.sequential import PROMOTE, ROLLBACK, Policy, Reading, Step, readings
 
-SCRAPE, STEPS, REQUESTS = 15, 120, 1500
+SCRAPE, STEPS = 15, 120
 POLLS = {"5 min": 20, "1 min": 4, "15 s": 1}
 PODS = 10
 
@@ -24,6 +24,7 @@ class Rollout:
     outage: tuple[float, int] = (0, 0)
     retries: bool = False
     burst: float = 1
+    requests: int = 100
 
 
 def simulate(rollout: Rollout, rng: random.Random) -> list[Step]:
@@ -35,11 +36,12 @@ def simulate(rollout: Rollout, rng: random.Random) -> list[Step]:
     for k in range(STEPS):
         weight = (0.05, 0.1, 0.25, 0.5)[4 * k // STEPS] if rollout.ramp else 0.1
         swing = 1 + 0.8 * sin(2 * pi * k / 80) if rollout.ramp else 1
-        canary = rng.binomialvariate(REQUESTS, weight)
+        requests = rollout.requests * SCRAPE
+        canary = rng.binomialvariate(requests, weight)
         counts = []
         for pods, total, rate in (
             (offsets[:1], canary, rollout.canary * swing),
-            (offsets[1:], REQUESTS - canary, rollout.baseline * swing),
+            (offsets[1:], requests - canary, rollout.baseline * swing),
         ):
             if seconds:
                 bad = 0
@@ -152,8 +154,9 @@ def main() -> None:
         table(*rows)
         print(f"Of these, promoted by canary-verdict {'; '.join(mistakes)}.\n")
 
-        print("Healthy release, less tidy conditions, looked at every 15 seconds. Rolled back within 30 minutes:\n")
+        print("Healthy release under other conditions, looked at every 15 seconds. Rolled back within 30 minutes:\n")
         conditions = {
+            "ten times the traffic": Rollout(0.005, 0.005, requests=1000),
             "canary weight 5, 10, 25, 50%, failure rates between 0.1 and 0.9%": Rollout(0.005, 0.005, ramp=True),
             "a shared outage of 20 seconds, pods scraped at different moments": Rollout(0.005, 0.005, outage=(1, 20)),
             "every incident is five failures over three scrapes": Rollout(0.005, 0.005, retries=True),
