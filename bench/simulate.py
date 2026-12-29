@@ -166,9 +166,12 @@ def main() -> None:
             rows.append([name, *(f"{stop.share():.2%}" for stop in stops)])
         table(*rows)
 
-        print("canary-verdict with the canary exactly on a line, where wrong verdicts are most likely:\n")
-        (back,), (passed,) = run(Rollout(0.005, 0.006), (STOP[OURS], 1)), run(Rollout(0.005, 0.0085), (PASS, 1))
-        table(["", "wrong"], ["0.6%, rolled back", f"{back.share():.2%}"], ["0.85%, promoted", f"{passed.share():.2%}"])
+        print("canary-verdict, 0.5% fail normally, so a rollback is wrong up to 0.6% and a promotion from 0.85%:\n")
+        rows = [["the canary fails", "rolled back", "promoted"]]
+        for canary in (0.006, 0.007, 0.0085):
+            stops = run(Rollout(0.005, canary), (STOP[OURS], 1), (PASS, 1))
+            rows.append([f"{canary:.2%}", *(f"{stop.share():.2%}" for stop in stops)])
+        table(*rows)
 
         (passed,) = run(Rollout(0.005, 0.01, outage=(0.3, 300)), (PASS, 1))
         print("canary-verdict, release 2x worse, while both versions fail 30% of requests for 5 minutes:")
