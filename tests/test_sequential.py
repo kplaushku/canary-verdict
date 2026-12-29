@@ -25,6 +25,18 @@ def expected_factor(canary: list[float], baseline: list[float], requests: tuple[
     )
 
 
+def test_the_factor_is_the_one_in_the_method():
+    rng = random.Random(4)
+    for _ in range(200):
+        nc, nb, line = rng.randint(1, 999), rng.randint(1, 999), rng.uniform(1, 3)
+        xc, xb, ratio, tolerance = rng.randint(0, nc), rng.randint(0, nb), rng.uniform(0.01, 20), rng.uniform(0, 0.1)
+        s = nc / (nc + nb)
+        q, q_line = (s * r / (s * r + 1 - s) for r in (ratio, line))
+        a, b = q / q_line, (1 - q) / (1 - q_line)
+        expected = xc * math.log(a) + xb * math.log(b) - tolerance * nc * (a - 1)
+        assert log_factor(Step(nc, xc, nb, xb), line, tolerance, ratio) == pytest.approx(expected, abs=1e-9)
+
+
 @pytest.mark.parametrize("requests", [(4, 36), (20, 20), (30, 10)])
 @pytest.mark.parametrize("baseline_rate", [0.0, 0.02, 0.3])
 @pytest.mark.parametrize("tolerance", [0.001, 0.05])
