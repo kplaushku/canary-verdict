@@ -1,0 +1,70 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: shop
+spec:
+  replicas: 4
+  selector:
+    matchLabels: { app: shop }
+  strategy:
+    canary:
+      maxSurge: 1
+      maxUnavailable: 0
+      analysis:
+        templates: [{ templateName: canary-verdict-guard }]
+        args: &versions
+          - { name: metric, value: errors }
+          - { name: canary, valueFrom: { podTemplateHashValue: Latest } }
+          - { name: baseline, valueFrom: { podTemplateHashValue: Stable } }
+          - { name: since, valueFrom: { fieldRef: { fieldPath: status.duration.rolloutStartedAt } } }
+      steps:
+        - setWeight: 25
+        - analysis:
+            templates: [{ templateName: canary-verdict }]
+            args: *versions
+        - setWeight: 50
+        - pause: { duration: 20s }
+  template:
+    metadata:
+      labels: { app: shop }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: shop
+          image: IMAGE
+          command: [python, /e2e/shop.py]
+          env:
+            - { name: VERSION, value: "SHOP_VERSION" }
+            - { name: FAILURE_RATE, value: "SHOP_FAILURE_RATE" }
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /ready, port: http }, periodSeconds: 1 }
+          volumeMounts: [{ name: scripts, mountPath: /e2e }]
+      volumes: [{ name: scripts, configMap: { name: shop } }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+spec:
+  selector: { app: shop }
+  ports: [{ port: 80, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: load
+spec:
+  selector:
+    matchLabels: { app: load }
+  template:
+    metadata:
+      labels: { app: load }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: load
+          image: IMAGE
+          command: [python, /e2e/load.py]
+          env: [{ name: RATE, value: "200" }]
+          volumeMounts: [{ name: scripts, mountPath: /e2e }]
+      volumes: [{ name: scripts, configMap: { name: load } }]
