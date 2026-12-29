@@ -63,7 +63,7 @@ def average_of_two(seed: int) -> tuple[float, float]:
 
 
 def without_the_cut(seed: int) -> tuple[bool, bool]:
-    counts = simulate(Rollout(0.005, 0.005, outage=True), random.Random(seed))
+    counts = simulate(Rollout(0.005, 0.005, outage=(1, 20)), random.Random(seed))
     with_cut = readings(counts, POLICY)[-1].verdict == ROLLBACK
     minimum, sequential.MIN_STEPS = sequential.MIN_STEPS, 1e-9
     try:

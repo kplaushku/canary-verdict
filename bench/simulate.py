@@ -21,14 +21,15 @@ class Rollout:
     baseline: float
     canary: float
     ramp: bool = False
-    outage: bool = False
+    outage: tuple[float, int] = (0, 0)
     retries: bool = False
     burst: float = 1
 
 
 def simulate(rollout: Rollout, rng: random.Random) -> list[Step]:
     offsets = [rng.uniform(0, SCRAPE) for _ in range(PODS)]
-    outage = rng.uniform(300, 1200)
+    start = rng.uniform(300, 1200)
+    level, seconds = rollout.outage
     late = Counter()
     steps = []
     for k in range(STEPS):
@@ -40,8 +41,12 @@ def simulate(rollout: Rollout, rng: random.Random) -> list[Step]:
             (offsets[:1], canary, rollout.canary * swing),
             (offsets[1:], REQUESTS - canary, rollout.baseline * swing),
         ):
-            if rollout.outage:
-                bad = sum(rng.binomialvariate(total // len(pods), seen(outage, k, pod, rate)) for pod in pods)
+            if seconds:
+                bad = 0
+                for offset in pods:
+                    scraped = (k + 1) * SCRAPE - offset
+                    overlap = max(0, min(scraped, start + seconds) - max(scraped - SCRAPE, start))
+                    bad += rng.binomialvariate(total // len(pods), rate + (level - rate) * overlap / SCRAPE)
             elif rollout.retries:
                 incidents = rng.binomialvariate(total, rate / 5)
                 late[k + 1, len(pods)] += 2 * incidents
@@ -52,12 +57,6 @@ def simulate(rollout: Rollout, rng: random.Random) -> list[Step]:
             counts += [total, bad]
         steps.append(Step(*counts))
     return steps
-
-
-def seen(outage: float, k: int, offset: float, rate: float) -> float:
-    scraped = (k + 1) * SCRAPE - offset
-    overlap = min(scraped, outage + 20) - max(scraped - SCRAPE, outage)
-    return rate + (1 - rate) * max(0, overlap) / SCRAPE
 
 
 type Judge = Callable[[list[Step], list[Reading], int], int | None]
@@ -156,7 +155,7 @@ def main() -> None:
         print("Healthy release, less tidy conditions, looked at every 15 seconds. Rolled back within 30 minutes:\n")
         conditions = {
             "canary weight 5, 10, 25, 50%, failure rates between 0.1 and 0.9%": Rollout(0.005, 0.005, ramp=True),
-            "a shared outage of 20 seconds, pods scraped at different moments": Rollout(0.005, 0.005, outage=True),
+            "a shared outage of 20 seconds, pods scraped at different moments": Rollout(0.005, 0.005, outage=(1, 20)),
             "every incident is five failures over three scrapes": Rollout(0.005, 0.005, retries=True),
             "the same, with `burst = 5`": Rollout(0.005, 0.005, retries=True, burst=5),
         }
@@ -169,6 +168,10 @@ def main() -> None:
         print("canary-verdict with the canary exactly on a line, where wrong verdicts are most likely:\n")
         (back,), (passed,) = run(Rollout(0.005, 0.006), (STOP[OURS], 1)), run(Rollout(0.005, 0.0085), (PASS, 1))
         table(["", "wrong"], ["0.6%, rolled back", f"{back.share():.2%}"], ["0.85%, promoted", f"{passed.share():.2%}"])
+
+        (passed,) = run(Rollout(0.005, 0.01, outage=(0.3, 300)), (PASS, 1))
+        print("canary-verdict, release 2x worse, while both versions fail 30% of requests for 5 minutes:")
+        print(f"promoted {passed.share():.1%}\n")
 
         print("canary-verdict, release as good as the baseline. Minutes until promoted (median / 90th percentile):\n")
         rows = [["fail normally", "minutes", "undecided after 30"]]
